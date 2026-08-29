@@ -40,36 +40,26 @@ TEMPLATE_MISURE = 'misureVIB_template.xlsx'
 TEMPLATE_VR     = 'VR_VIB_template.xlsx'
 
 # ===========================================================================
-# COLONNE DEI FILE DI INPUT (indici 0-based, lettura posizionale)
-# Le intestazioni di misureHAV/misureWBV vivono su celle unite su piu' righe:
-# leggerle per nome non e' affidabile, si usa la posizione.
+# COLONNE DEI FILE DI INPUT (indici 0-based)
+# Le intestazioni di misureHAV/misureWBV vivono su celle unite su piu' righe e
+# il numero di colonne di anagrafica prima dei dati varia da file a file (con
+# o senza una colonna aggiuntiva di descrizione del compito): le posizioni non
+# sono fisse, si individuano dall'intestazione (vedi files._individua_colonne
+# in analisi_datiVIB.py). Restano fisse solo le larghezze dei blocchi di
+# misura, uguali in tutti i file controllati.
 # ===========================================================================
 
-# --- misureHAV.xlsx --------------------------------------------------------
-IN_HAV = {
-    'foto': 0, 'ID': 1, 'Descrizione': 2, 'Marca': 3, 'Modello': 4,
-    # per ogni misura k: Tm, X, Y, Z
-    'misure': [
-        {'Tm': 5,  'X': 6,  'Y': 7,  'Z': 8},
-        {'Tm': 9,  'X': 10, 'Y': 11, 'Z': 12},
-        {'Tm': 13, 'X': 14, 'Y': 15, 'Z': 16},
-    ],
-}
+# --- misureHAV.xlsx / misureWBV.xlsx ---------------------------------------
+# per ogni misura k, offset dalla rispettiva colonna 'Sec.'
+CAMPI_MISURA_HAV = ('Tm', 'X', 'Y', 'Z')
+CAMPI_MISURA_WBV = ('Tm', 'X', 'Y', 'Z', 'VDVx', 'VDVy', 'VDVz')
 
-# --- misureWBV.xlsx --------------------------------------------------------
-IN_WBV = {
-    'foto': 0, 'ID': 1, 'Descrizione': 2, 'Marca': 3, 'Modello': 4,
-    # per ogni misura k: Tm, AEQ X/Y/Z, VDV X/Y/Z
-    'misure': [
-        {'Tm': 5,  'X': 6,  'Y': 7,  'Z': 8,  'VDVx': 9,  'VDVy': 10, 'VDVz': 11},
-        {'Tm': 12, 'X': 13, 'Y': 14, 'Z': 15, 'VDVx': 16, 'VDVy': 17, 'VDVz': 18},
-        {'Tm': 19, 'X': 20, 'Y': 21, 'Z': 22, 'VDVx': 23, 'VDVy': 24, 'VDVz': 25},
-    ],
-}
-
-# Testo cercato nella prima colonna per individuare la riga di intestazione
-# dei file di misura: i dati cominciano dalla riga successiva.
+# Etichette cercate nell'intestazione dei file di misura per individuare la
+# riga di intestazione e le colonne: 'foto' precede sempre ID/Descrizione/
+# Marca/Modello (in quest'ordine), 'Sec.' apre ciascuno dei tre blocchi di
+# misura. I dati cominciano dalla riga successiva a quella di intestazione.
 TESTO_INTESTAZIONE_MISURE = 'foto'
+TESTO_SEC_MISURE = 'sec'
 
 # --- datiCostr.xlsx --------------------------------------------------------
 RIGA_INIZIO_DATI_COSTR = 4          # 0-based: i dati partono dalla riga 5 del foglio

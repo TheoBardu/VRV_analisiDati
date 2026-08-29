@@ -136,20 +136,52 @@ class files:
 
     # -------------------------------------------------------------------
     @staticmethod
-    def _prima_riga_dati(df, colonna_id=1):
+    def _individua_colonne(df, percorso):
+        """
+        Individua nell'intestazione di un file di misura la riga di
+        intestazione e le colonne di anagrafica e di misura cercando le
+        etichette 'foto' e 'Sec.', invece di usare indici fissi: il numero di
+        colonne di anagrafica prima dei dati varia da file a file (con o
+        senza una colonna aggiuntiva di descrizione del compito tra Modello
+        e i dati).
+
+        OUTPUT:
+            <dict> 'riga_intestazione' (int), 'foto'/'ID'/'Descrizione'/
+            'Marca'/'Modello' (colonne singole) e 'misure' (le tre colonne
+            'Sec.', una per misura, usate come ancora per Tm/X/Y/Z e, per il
+            WBV, VDVx/y/z)
+        """
+        for i in range(len(df)):
+            riga = [_testo(v).lower() for v in df.iloc[i]]
+            if config.TESTO_INTESTAZIONE_MISURE not in riga:
+                continue
+            colonne_sec = [j for j, v in enumerate(riga) if v.startswith(config.TESTO_SEC_MISURE)]
+            if len(colonne_sec) < 3:
+                continue
+            colonna_foto = riga.index(config.TESTO_INTESTAZIONE_MISURE)
+            return {
+                'riga_intestazione': i,
+                'foto': colonna_foto, 'ID': colonna_foto + 1,
+                'Descrizione': colonna_foto + 2, 'Marca': colonna_foto + 3,
+                'Modello': colonna_foto + 4,
+                'misure': colonne_sec[:3],
+            }
+
+        raise ValueError(
+            f"Intestazione non riconosciuta in '{percorso}':\n"
+            f"non trovo l'etichetta '{config.TESTO_INTESTAZIONE_MISURE}' insieme ad almeno "
+            f"tre colonne '{config.TESTO_SEC_MISURE}.' (una per ogni MISURA n°) sulla stessa "
+            f"riga. Controlla il layout del file."
+        )
+
+    # -------------------------------------------------------------------
+    @staticmethod
+    def _prima_riga_dati(df, riga_intestazione, colonna_id):
         """
         Individua la prima riga di dati di un file di misura: e' la prima riga
-        successiva all'intestazione (quella che in colonna A contiene 'foto')
-        con l'ID misura popolato.
+        successiva a quella di intestazione con l'ID misura popolato.
         """
-        riga_intestazione = None
-        for i in range(len(df)):
-            if _testo(df.iat[i, 0]).lower() == config.TESTO_INTESTAZIONE_MISURE:
-                riga_intestazione = i
-                break
-
-        inizio = 0 if riga_intestazione is None else riga_intestazione + 1
-        for i in range(inizio, len(df)):
+        for i in range(riga_intestazione + 1, len(df)):
             if _testo(df.iat[i, colonna_id]) != '':
                 return i
         return len(df)
@@ -168,15 +200,15 @@ class files:
             <pd.DataFrame> colonne: foto, ID, Descrizione, Marca, Modello,
             Tm1..3, X1..3, Y1..3, Z1..3 (+ VDVx/y/z 1..3 per WBV)
         """
-        mappa = config.IN_HAV if tipo == 'HAV' else config.IN_WBV
-
         if not os.path.exists(percorso):
             log().warning(f"{os.path.basename(percorso)} non trovato: le misure {tipo} "
                           f"verranno cercate solo in datiCostr.xlsx")
             return pd.DataFrame()
 
+        campi_misura = config.CAMPI_MISURA_HAV if tipo == 'HAV' else config.CAMPI_MISURA_WBV
         df_grezzo = files._leggi_grezzo(percorso)
-        inizio = files._prima_riga_dati(df_grezzo, colonna_id=mappa['ID'])
+        mappa = files._individua_colonne(df_grezzo, percorso)
+        inizio = files._prima_riga_dati(df_grezzo, mappa['riga_intestazione'], mappa['ID'])
 
         righe = []
         for i in range(inizio, len(df_grezzo)):
@@ -191,8 +223,9 @@ class files:
                 'Marca':       _testo(df_grezzo.iat[i, mappa['Marca']]),
                 'Modello':     _testo(df_grezzo.iat[i, mappa['Modello']]),
             }
-            for k, colonne in enumerate(mappa['misure'], start=1):
-                for nome, indice in colonne.items():
+            for k, colonna_sec in enumerate(mappa['misure'], start=1):
+                for offset, nome in enumerate(campi_misura):
+                    indice = colonna_sec + offset
                     valore = df_grezzo.iat[i, indice] if indice < df_grezzo.shape[1] else None
                     riga[f'{nome}{k}'] = _num(valore)
             righe.append(riga)
@@ -637,12 +670,15 @@ class analisi:
                 continue
             if riga['ID'] in registro:
                 continue
-            # Senza il valore di incertezza K non si calcola l'incertezza di misura
+            # Per l'HAV l'incertezza e' il valore K dichiarato in datiCostr
+            # (colonna "K (solo per HAV)"); per il WBV non esiste un
+            # equivalente, l'incertezza resta 0.
             if riga['Tipo'] == 'HAV' and riga['K'] is None:
                 log().warning(f"{riga['ID']}: valore K assente in datiCostr, "
                               f"l'incertezza di misura non viene calcolata")
+            incertezza = riga['K'] if (riga['Tipo'] == 'HAV' and riga['K'] is not None) else 0.0
             registro[riga['ID']] = {
-                'Tipo': riga['Tipo'], 'Aw': riga['Valore di calcolo'], 'U': 0.0,
+                'Tipo': riga['Tipo'], 'Aw': riga['Valore di calcolo'], 'U': incertezza,
                 'Categoria': riga['Categoria'] or config.TESTO_DATO_ASSENTE,
                 'Marca': riga['Marca'] or config.TESTO_DATO_ASSENTE,
                 'Modello': riga['Modello'] or config.TESTO_DATO_ASSENTE,

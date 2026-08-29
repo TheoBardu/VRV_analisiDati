@@ -36,31 +36,57 @@ esiti = []
 # Generazione dei file di input
 # ===========================================================================
 
-def crea_misure_HAV(percorso, misure):
-    """misure: liste [foto, ID, descrizione, marca, modello, (Tm,X,Y,Z) x 3]"""
+def crea_misure_HAV(percorso, misure, colonna_iniziale=0, col_task=False):
+    """
+    misure: liste [foto, ID, descrizione, marca, modello, (Tm,X,Y,Z) x 3]
+
+    colonna_iniziale: colonne vuote prima di 'foto' (layout reale NISI, dove
+    l'etichetta 'foto' non e' in colonna A).
+    col_task: se True, lascia una colonna vuota in piu' tra Modello e i dati,
+    come la colonna di descrizione del compito dei layout reali RSPCT/
+    Materiale Claudio (non essendo usata dal codice, resta vuota anche qui).
+    """
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'HAV'
-    ws['F1'], ws['J1'], ws['N1'] = 'MISURA n°1', 'MISURA n°2', 'MISURA n°3'
-    ws['A3'] = 'foto'
-    for colonna, testo in zip('FGHIJKLMNOPQ', ['Sec.', 'X', 'Y', 'Z'] * 3):
-        ws[f'{colonna}3'] = testo
+    col_foto = colonna_iniziale + 1
+    col_dati = col_foto + 5 + (1 if col_task else 0)
+    for k, testo in enumerate(('MISURA n°1', 'MISURA n°2', 'MISURA n°3')):
+        ws.cell(row=1, column=col_dati + k * 4, value=testo)
+        for offset, sotto in enumerate(['Sec.', 'X', 'Y', 'Z']):
+            ws.cell(row=3, column=col_dati + k * 4 + offset, value=sotto)
+    ws.cell(row=3, column=col_foto, value='foto')
     for indice, misura in enumerate(misure):
-        for colonna, valore in enumerate(misura, start=1):
-            ws.cell(row=5 + indice, column=colonna, value=valore)
+        anagrafica, dati = misura[:5], misura[5:]
+        for offset, valore in enumerate(anagrafica):
+            ws.cell(row=5 + indice, column=col_foto + offset, value=valore)
+        for offset, valore in enumerate(dati):
+            ws.cell(row=5 + indice, column=col_dati + offset, value=valore)
     wb.save(percorso)
 
 
-def crea_misure_WBV(percorso, misure):
-    """misure: liste [foto, ID, descrizione, marca, modello, (Tm,X,Y,Z,VDVx,VDVy,VDVz) x 3]"""
+def crea_misure_WBV(percorso, misure, colonna_iniziale=0, col_task=False):
+    """
+    misure: liste [foto, ID, descrizione, marca, modello, (Tm,X,Y,Z,VDVx,VDVy,VDVz) x 3]
+
+    colonna_iniziale/col_task: vedi crea_misure_HAV.
+    """
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'WBV'
-    ws['F1'], ws['M1'], ws['T1'] = 'MISURA n°1', 'MISURA n°2', 'MISURA n°3'
-    ws['A3'] = 'foto'
+    col_foto = colonna_iniziale + 1
+    col_dati = col_foto + 5 + (1 if col_task else 0)
+    for k, testo in enumerate(('MISURA n°1', 'MISURA n°2', 'MISURA n°3')):
+        ws.cell(row=1, column=col_dati + k * 7, value=testo)
+        for offset, sotto in enumerate(['Sec.', 'X', 'Y', 'Z', 'X', 'Y', 'Z']):
+            ws.cell(row=3, column=col_dati + k * 7 + offset, value=sotto)
+    ws.cell(row=3, column=col_foto, value='foto')
     for indice, misura in enumerate(misure):
-        for colonna, valore in enumerate(misura, start=1):
-            ws.cell(row=4 + indice, column=colonna, value=valore)
+        anagrafica, dati = misura[:5], misura[5:]
+        for offset, valore in enumerate(anagrafica):
+            ws.cell(row=4 + indice, column=col_foto + offset, value=valore)
+        for offset, valore in enumerate(dati):
+            ws.cell(row=4 + indice, column=col_dati + offset, value=valore)
     wb.save(percorso)
 
 
@@ -253,12 +279,14 @@ def test_fallback_costruttori_e_misure_mancanti(cartella):
     a = vrv.main(lavoro, esporta_pdf_finale=False)
     scheda_4 = a.schede[0]
 
-    # Valore di calcolo HAV1 = HAV + K = 2.5 + 1.0 = 3.5, senza incertezza aggiuntiva
+    # Valore di calcolo HAV1 = HAV + K = 2.5 + 1.0 = 3.5, incertezza U = K
     riga_hav = scheda_4['HAV']['righe'][0]
     verifica('valore di calcolo = HAV + K', uguale(3.5, riga_hav['Aw']))
-    verifica('incertezza nulla per i dati da banche dati', uguale(0.0, riga_hav['U']))
+    verifica("incertezza HAV = K dichiarato in datiCostr", uguale(1.0, riga_hav['U']))
     verifica('categoria presa da datiCostr', riga_hav['Categoria'] == 'Trapano elettrico')
     verifica('valore di calcolo WBV senza K', uguale(0.8, scheda_4['WBV']['righe'][0]['Aw']))
+    verifica('incertezza nulla per i dati WBV da banche dati (K e\' solo per HAV)',
+             uguale(0.0, scheda_4['WBV']['righe'][0]['U']))
 
     a8_atteso = math.sqrt(3.5**2 * 120 / par.T0)
     verifica('A(8) HAV con dati da banche dati', uguale(a8_atteso, scheda_4['HAV']['A8']))
@@ -384,6 +412,65 @@ def test_nessun_id_hav_wbv(cartella):
     verifica('analisi interrotta (nessun risultato)', a is None)
 
 
+def test_layout_colonne_variabili(cartella):
+    """
+    Le colonne di misureHAV.xlsx/misureWBV.xlsx si individuano dall'intestazione
+    ('foto' e 'Sec.'), non da indici fissi: stessi dati con 5 colonne di
+    anagrafica (layout Allcoop/Tuttoverde), 6 colonne con una colonna
+    aggiuntiva di descrizione del compito (layout RSPCT/Materiale Claudio) o
+    una colonna vuota iniziale (layout NISI) devono dare lo stesso risultato.
+    """
+    print('\nTEST 9 — layout di colonne diversi nei file di misura reali')
+    misura_wbv = ['453-454', 'VIB1', 'Carrello elevatore elettrico a forche', 'OM', 'XE 25',
+                  180, 0.28, 0.22, 0.46, 7.08, 5.65, 8.4,
+                  180, 0.24, 0.26, 0.68, 6.22, 6.56, 12.47,
+                  180, 0.19, 0.28, 0.69, 4.83, 7.12, 12.54]
+    scheda = [[11, 'Operatore', '', '', 'Compito', 'M1', 60, 'VIB1', '']]
+    crea_scheda_gruppi(os.path.join(cartella, par.NOME_SCHEDA_GRUPPI), scheda)
+
+    varianti = [
+        ('5col', dict(colonna_iniziale=0, col_task=False)),
+        ('6col_task', dict(colonna_iniziale=0, col_task=True)),
+        ('col_iniziale_vuota', dict(colonna_iniziale=1, col_task=False)),
+    ]
+    aw_atteso = None
+    for nome, parametri in varianti:
+        lavoro = os.path.join(cartella, nome, 'Vibrazioni')
+        os.makedirs(os.path.join(lavoro, 'misure'), exist_ok=True)
+        crea_misure_WBV(os.path.join(lavoro, 'misure', par.NOME_MISURE_WBV), [misura_wbv],
+                        **parametri)
+        crea_dati_costruttori(os.path.join(lavoro, 'misure', par.NOME_DATI_COSTR), [])
+        crea_scheda_gruppi(os.path.join(cartella, nome, par.NOME_SCHEDA_GRUPPI), scheda)
+
+        a = vrv.main(lavoro, esporta_pdf_finale=False)
+        misura = a.df_WBV.iloc[0]
+        if aw_atteso is None:
+            aw_atteso = misura['Aw']
+        verifica(f"{nome}: Aw(max),Tp coerente tra i layout",
+                 uguale(aw_atteso, misura['Aw']), f"{aw_atteso} != {misura['Aw']}")
+        verifica(f"{nome}: asse dominante Z", misura['Asse'] == 'Z')
+        verifica(f"{nome}: Tm1 letto correttamente (180, non testo/dato disallineato)",
+                 uguale(180.0, misura['Tm1']))
+
+    verifica('Aw(max),Tp coerente col valore di riferimento (~0.61 m/s2)',
+             uguale(0.61, aw_atteso, tolleranza=0.01), str(aw_atteso))
+
+
+def test_incertezza_K_datiCostr(cartella):
+    """L'incertezza di una misura HAV da datiCostr.xlsx e' il valore K dichiarato."""
+    print('\nTEST 10 — incertezza K per le misure HAV da datiCostr')
+    dati_costr = [['HAV1', 'Smerigliatrice angolare', 'HITACHI', 'G12SR2', 2.5, None, 1.5]]
+    scheda = [[12, 'Manutentore', '', '', 'Smerigliatura', 'M1', 60, '', 'HAV1']]
+
+    lavoro = prepara_cartella(cartella, None, None, dati_costr, scheda)
+    a = vrv.main(lavoro, esporta_pdf_finale=False)
+
+    riga_hav = a.schede[0]['HAV']['righe'][0]
+    verifica("U della misura da datiCostr = K dichiarato", uguale(1.5, riga_hav['U']))
+    verifica("UA(8) > 0 grazie all'incertezza K", a.schede[0]['HAV']['UA8'] > 0,
+             str(a.schede[0]['HAV']['UA8']))
+
+
 # ===========================================================================
 # Esecuzione
 # ===========================================================================
@@ -392,7 +479,8 @@ def main():
     prove = [test_calcoli_di_riferimento, test_colonne_invertite,
              test_fallback_costruttori_e_misure_mancanti, test_scheda_con_molte_misure,
              test_gruppo_senza_vibrazioni, test_file_misure_assenti,
-             test_id_non_risolvibile_senza_file_misure, test_nessun_id_hav_wbv]
+             test_id_non_risolvibile_senza_file_misure, test_nessun_id_hav_wbv,
+             test_layout_colonne_variabili, test_incertezza_K_datiCostr]
 
     for prova in prove:
         cartella = tempfile.mkdtemp(prefix='VRV_test_')

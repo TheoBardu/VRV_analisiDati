@@ -95,6 +95,19 @@ e si aggiornano di conseguenza le costanti di layout in `config.py`.
 
 ## Calcoli
 
+### Lettura di misureHAV.xlsx / misureWBV.xlsx
+
+Le intestazioni di questi file vivono su celle unite distribuite su piu'
+righe: leggerle per nome non e' affidabile, ma nemmeno la posizione delle
+colonne e' fissa da un file all'altro (alcuni hanno una colonna aggiuntiva di
+descrizione del compito prima dei dati, altri no, altri ancora una colonna
+vuota iniziale). Il codice individua percio' le colonne dall'intestazione:
+cerca l'etichetta `foto` e le tre etichette `Sec.` (una per MISURA n°1/2/3) e
+calcola le posizioni di ID/Descrizione/Marca/Modello e di Tm/X/Y/Z (+VDVx/y/z
+per il WBV) come offset da quelle, invece di usare indici fissi. Se non trova
+queste etichette sulla stessa riga il file viene rifiutato con un errore
+esplicito, invece di produrre dati letti in colonne sbagliate.
+
 ### Step 1 — misure (foglio `HAV` e foglio `WBV` di `misureVIB.xlsx`)
 
 **HAV**, per ogni misura k = 1, 2, 3:
@@ -163,8 +176,10 @@ codice cerca, nell'ordine:
    incoerenza (nei file di esempio le due colonne risultano invertite);
 3. `datiCostr.xlsx` (dati da banche dati o da libretto del costruttore):
    `Valore di calcolo = HAV + K` se la colonna HAV e' popolata, altrimenti `WBV`.
-   L'incertezza e' gia' compresa in `K`, quindi non viene ricalcolata; se `K`
-   manca, l'incertezza non viene calcolata;
+   Per le misure HAV, `K` (colonna "K (solo per HAV)") viene usato anche come
+   incertezza `U` della misura, cosi' che UA(8) tenga conto del margine
+   dichiarato dal costruttore; se `K` manca, l'incertezza non viene calcolata
+   (resta 0). Per il WBV non esiste un `K` equivalente, l'incertezza resta 0;
 4. se l'ID non viene trovato da nessuna parte la misura viene esclusa dal
    calcolo e a log compare il messaggio
    `Valore A(8) assente per mancanza di dati delle misure ...`.
