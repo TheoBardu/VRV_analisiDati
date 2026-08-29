@@ -38,7 +38,7 @@ esiti = []
 
 def crea_misure_HAV(percorso, misure, colonna_iniziale=0, col_task=False):
     """
-    misure: liste [foto, ID, descrizione, marca, modello, (Tm,X,Y,Z) x 3]
+    misure: liste [foto, ID, categoria, marca, modello, (Tm,X,Y,Z) x 3]
 
     colonna_iniziale: colonne vuote prima di 'foto' (layout reale NISI, dove
     l'etichetta 'foto' non e' in colonna A).
@@ -67,7 +67,7 @@ def crea_misure_HAV(percorso, misure, colonna_iniziale=0, col_task=False):
 
 def crea_misure_WBV(percorso, misure, colonna_iniziale=0, col_task=False):
     """
-    misure: liste [foto, ID, descrizione, marca, modello, (Tm,X,Y,Z,VDVx,VDVy,VDVz) x 3]
+    misure: liste [foto, ID, categoria, marca, modello, (Tm,X,Y,Z,VDVx,VDVy,VDVz) x 3]
 
     colonna_iniziale/col_task: vedi crea_misure_HAV.
     """
@@ -471,6 +471,34 @@ def test_incertezza_K_datiCostr(cartella):
              str(a.schede[0]['HAV']['UA8']))
 
 
+def test_categoria_da_file_misure(cartella):
+    """
+    La colonna subito dopo l'ID nei file di misura e' la Categoria
+    dell'attrezzatura (es. "Carrello elevatore elettrico a forche"), non una
+    descrizione del compito: non deve finire nella colonna 'Descrizione'
+    ne' restare '/' quando datiCostr.xlsx non ha quell'ID.
+    """
+    print('\nTEST 11 — Categoria letta dai file di misura')
+    misura_wbv = ['453-454', 'VIB1', 'Carrello elevatore elettrico a forche', 'OM', 'XE 25',
+                  180, 0.28, 0.22, 0.46, 7.08, 5.65, 8.4,
+                  180, 0.24, 0.26, 0.68, 6.22, 6.56, 12.47,
+                  180, 0.19, 0.28, 0.69, 4.83, 7.12, 12.54]
+    scheda = [[13, 'Operatore', '', '', 'Compito', 'M1', 60, 'VIB1', '']]
+
+    lavoro = prepara_cartella(cartella, None, [misura_wbv], [], scheda)
+    a = vrv.main(lavoro, esporta_pdf_finale=False)
+
+    misura = a.df_WBV.iloc[0]
+    verifica("Categoria letta dal file di misura (non '/')",
+             misura['Categoria'] == 'Carrello elevatore elettrico a forche', misura['Categoria'])
+    verifica('Descrizione vuota (nessuna colonna affidabile per il compito)',
+             misura['Descrizione'] == '', repr(misura['Descrizione']))
+
+    riga_wbv = a.schede[0]['WBV']['righe'][0]
+    verifica('Categoria riportata nella scheda del gruppo omogeneo',
+             riga_wbv['Categoria'] == 'Carrello elevatore elettrico a forche')
+
+
 # ===========================================================================
 # Esecuzione
 # ===========================================================================
@@ -480,7 +508,8 @@ def main():
              test_fallback_costruttori_e_misure_mancanti, test_scheda_con_molte_misure,
              test_gruppo_senza_vibrazioni, test_file_misure_assenti,
              test_id_non_risolvibile_senza_file_misure, test_nessun_id_hav_wbv,
-             test_layout_colonne_variabili, test_incertezza_K_datiCostr]
+             test_layout_colonne_variabili, test_incertezza_K_datiCostr,
+             test_categoria_da_file_misure]
 
     for prova in prove:
         cartella = tempfile.mkdtemp(prefix='VRV_test_')

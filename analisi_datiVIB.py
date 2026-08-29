@@ -146,7 +146,7 @@ class files:
         e i dati).
 
         OUTPUT:
-            <dict> 'riga_intestazione' (int), 'foto'/'ID'/'Descrizione'/
+            <dict> 'riga_intestazione' (int), 'foto'/'ID'/'Categoria'/
             'Marca'/'Modello' (colonne singole) e 'misure' (le tre colonne
             'Sec.', una per misura, usate come ancora per Tm/X/Y/Z e, per il
             WBV, VDVx/y/z)
@@ -162,7 +162,7 @@ class files:
             return {
                 'riga_intestazione': i,
                 'foto': colonna_foto, 'ID': colonna_foto + 1,
-                'Descrizione': colonna_foto + 2, 'Marca': colonna_foto + 3,
+                'Categoria': colonna_foto + 2, 'Marca': colonna_foto + 3,
                 'Modello': colonna_foto + 4,
                 'misure': colonne_sec[:3],
             }
@@ -197,7 +197,7 @@ class files:
             percorso = <str>, percorso del file excel
             tipo     = <str>, 'HAV' oppure 'WBV'
         OUTPUT:
-            <pd.DataFrame> colonne: foto, ID, Descrizione, Marca, Modello,
+            <pd.DataFrame> colonne: foto, ID, Categoria, Marca, Modello,
             Tm1..3, X1..3, Y1..3, Z1..3 (+ VDVx/y/z 1..3 per WBV)
         """
         if not os.path.exists(percorso):
@@ -219,7 +219,7 @@ class files:
             riga = {
                 'foto':        _testo(df_grezzo.iat[i, mappa['foto']]),
                 'ID':          id_misura,
-                'Descrizione': _testo(df_grezzo.iat[i, mappa['Descrizione']]),
+                'Categoria':   _testo(df_grezzo.iat[i, mappa['Categoria']]),
                 'Marca':       _testo(df_grezzo.iat[i, mappa['Marca']]),
                 'Modello':     _testo(df_grezzo.iat[i, mappa['Modello']]),
             }
@@ -397,20 +397,20 @@ class analisi:
 
     def _dati_anagrafici(self, riga, mancanti):
         """
-        Categoria, marca e modello di una misura. La categoria non e' presente
-        nei file di misura: se l'ID compare anche in datiCostr.xlsx la si
-        recupera da li', altrimenti si scrive '/'.
+        Categoria, marca e modello di una misura: si usa il valore del file
+        di misura, con datiCostr.xlsx come fallback per i campi assenti; se
+        mancano da entrambe le fonti si scrive '/'.
         Gli ID con campi mancanti vengono accumulati in `mancanti` per un unico
         warning non bloccante a fine step.
         """
         id_misura = riga['ID']
-        categoria, marca, modello = '', riga['Marca'], riga['Modello']
+        categoria, marca, modello = riga['Categoria'], riga['Marca'], riga['Modello']
 
         if not self.df_costr.empty:
             corrispondenze = self.df_costr[self.df_costr['ID'] == id_misura]
             if len(corrispondenze):
                 dato = corrispondenze.iloc[0]
-                categoria = dato['Categoria']
+                categoria = categoria or dato['Categoria']
                 marca = marca or dato['Marca']
                 modello = modello or dato['Modello']
 
@@ -454,8 +454,10 @@ class analisi:
         righe = []
 
         for _, misura in self.df_hav_grezzo.iterrows():
+            # nessuna colonna del file di misura descrive il compito in modo
+            # affidabile su tutti i layout: resta vuota nell'output
             dati = {'foto': misura['foto'], 'ID': misura['ID'],
-                    'Descrizione': misura['Descrizione']}
+                    'Descrizione': ''}
             dati.update(self._dati_anagrafici(misura, mancanti))
 
             awk = []
@@ -540,8 +542,10 @@ class analisi:
         righe = []
 
         for _, misura in self.df_wbv_grezzo.iterrows():
+            # nessuna colonna del file di misura descrive il compito in modo
+            # affidabile su tutti i layout: resta vuota nell'output
             dati = {'foto': misura['foto'], 'ID': misura['ID'],
-                    'Descrizione': misura['Descrizione']}
+                    'Descrizione': ''}
             dati.update(self._dati_anagrafici(misura, mancanti))
 
             for k in (1, 2, 3):
@@ -654,14 +658,9 @@ class analisi:
                     log().warning(f"ID {riga['ID']} presente piu' volte nei file di misura: "
                                   f"si usa la prima occorrenza")
                     continue
-                # nelle schede la colonna e' "Categoria-marca-modello": se la
-                # categoria non e' disponibile si usa la descrizione della misura
-                categoria = riga['Categoria']
-                if categoria == config.TESTO_DATO_ASSENTE and riga['Descrizione']:
-                    categoria = riga['Descrizione']
                 registro[riga['ID']] = {
                     'Tipo': tipo, 'Aw': riga['Aw'], 'U': riga['U'],
-                    'Categoria': categoria, 'Marca': riga['Marca'],
+                    'Categoria': riga['Categoria'], 'Marca': riga['Marca'],
                     'Modello': riga['Modello'], 'Fonte': 'misure',
                 }
 

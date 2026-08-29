@@ -205,20 +205,30 @@ produce output.
   incertezze sono calcolate sulle sole misure presenti (nel foglio di calcolo
   originale le celle vuote entravano nella media come zeri) e viene emesso un
   warning.
-* **VDV della misura n°3.** Nel foglio WBV di riferimento la cella `BQ`
-  richiamava per errore la componente Z della misura n°2: il codice usa la
-  componente corretta (Z della misura n°3).
+* **Incertezza UA (WBV) quando l'asse dominante e' Z.** Nel foglio WBV di
+  riferimento, la formula che seleziona la componente dell'asse dominante
+  della misura n°3 (usata per calcolare UA(WBV)) ha un errore di
+  trascinamento: la cella `BQ` richiama `AE` (componente Y della misura n°2)
+  invece di `AM` (componente Z della misura n°3), ripetuto identico su tutte
+  le righe del foglio. L'effetto si vede solo quando l'asse maggiormente
+  sollecitato e' Z: UA (e quindi U, UA(8), A(8)MAX) risultano diversi da
+  quelli del foglio di riferimento. Il codice legge la componente Z della
+  misura n°3 direttamente dal dataframe delle misure, quindi non ha questo
+  problema: il valore calcolato e' quello corretto.
 * **Soglie della classe di rischio.** Il foglio `VR_VIB.xlsx` di riferimento
   usava per HAV le soglie 2.46 e 4.96; qui i valori di default sono quelli di
   legge (2.5 e 5.0) e restano modificabili in `parameters.py`.
 * **Arrotondamenti.** `DECIMALI` (default 2) vale per tutti i valori,
   `DECIMALI_INCERTEZZE` (default 3) per le sole colonne di incertezza: con due
   sole cifre le incertezze piu' piccole verrebbero scritte come zero.
-* **Categoria delle misure.** I file `misureHAV.xlsx`/`misureWBV.xlsx` non hanno
-  una colonna "Categoria": se l'ID compare anche in `datiCostr.xlsx` la
-  categoria viene presa da li', altrimenti nel foglio misure si scrive `/`
-  (warning non bloccante) e nelle schede dei gruppi omogenei si usa la
-  descrizione della misura.
+* **Categoria delle misure.** La categoria dell'attrezzatura si legge dalla
+  colonna subito dopo l'ID in `misureHAV.xlsx`/`misureWBV.xlsx` (es.
+  "Carrello elevatore elettrico a forche"); se e' vuota si usa come fallback
+  `datiCostr.xlsx` (stesso ID), e solo se manca da entrambe le fonti si
+  scrive `/` (warning non bloccante). La colonna "Lavorazione e
+  caratteristiche macchina attrezzatura" dell'output resta invece vuota: nei
+  file di misura non c'e' una colonna affidabile, valida su tutti i layout,
+  per la descrizione del compito svolto.
 
 ## Test
 
