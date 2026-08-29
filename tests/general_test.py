@@ -101,11 +101,19 @@ def crea_scheda_gruppi(percorso, righe):
 
 
 def prepara_cartella(cartella, misure_hav, misure_wbv, dati_costr, scheda):
-    """Crea la struttura di cartelle e i quattro file di input."""
+    """
+    Crea la struttura di cartelle e i quattro file di input.
+
+    misure_hav/misure_wbv possono essere None: in questo caso il file
+    corrispondente non viene creato affatto, per testare il fallback su
+    datiCostr.xlsx quando misureHAV.xlsx/misureWBV.xlsx sono assenti.
+    """
     lavoro = os.path.join(cartella, 'Vibrazioni')
     os.makedirs(os.path.join(lavoro, 'misure'), exist_ok=True)
-    crea_misure_HAV(os.path.join(lavoro, 'misure', par.NOME_MISURE_HAV), misure_hav)
-    crea_misure_WBV(os.path.join(lavoro, 'misure', par.NOME_MISURE_WBV), misure_wbv)
+    if misure_hav is not None:
+        crea_misure_HAV(os.path.join(lavoro, 'misure', par.NOME_MISURE_HAV), misure_hav)
+    if misure_wbv is not None:
+        crea_misure_WBV(os.path.join(lavoro, 'misure', par.NOME_MISURE_WBV), misure_wbv)
     crea_dati_costruttori(os.path.join(lavoro, 'misure', par.NOME_DATI_COSTR), dati_costr)
     crea_scheda_gruppi(os.path.join(cartella, par.NOME_SCHEDA_GRUPPI), scheda)
     return lavoro
@@ -333,6 +341,49 @@ def test_gruppo_senza_vibrazioni(cartella):
     verifica('lato WBV vuoto', a.schede[0]['WBV']['A8'] is None)
 
 
+def test_file_misure_assenti(cartella):
+    """misureHAV.xlsx/misureWBV.xlsx assenti: fallback su datiCostr.xlsx, nessun crash."""
+    print('\nTEST 6 — misureHAV.xlsx/misureWBV.xlsx assenti, fallback su datiCostr')
+    dati_costr = [['HAV1', 'Trapano elettrico', 'Milwaukee', 'KS119', 2.5, None, 1.0]]
+    scheda = [[8, 'Manutentore', '', '', 'Foratura', 'M1', 120, '', 'HAV1']]
+
+    lavoro = prepara_cartella(cartella, None, None, dati_costr, scheda)
+    a = vrv.main(lavoro, esporta_pdf_finale=False)
+
+    verifica('nessun crash con misureHAV.xlsx/misureWBV.xlsx assenti', a is not None)
+    riga_hav = a.schede[0]['HAV']['righe'][0]
+    verifica('valore di calcolo da datiCostr con file misure assente',
+             uguale(3.5, riga_hav['Aw']))
+    verifica('fonte costruttori', riga_hav['Fonte'] == 'costruttori')
+
+
+def test_id_non_risolvibile_senza_file_misure(cartella):
+    """File di misura assenti e ID non presente nemmeno in datiCostr: errore segnalato, non crash."""
+    print('\nTEST 7 — ID non risolvibile con file di misura assenti')
+    scheda = [[9, 'Manutentore', '', '', 'Foratura', 'M1', 120, '', 'SCONOSCIUTO']]
+
+    lavoro = prepara_cartella(cartella, None, None, [], scheda)
+    a = vrv.main(lavoro, esporta_pdf_finale=False)
+
+    verifica('nessun crash con ID non risolvibile', a is not None)
+    scheda_9 = a.schede[0]
+    verifica('ID segnalato come non trovato', 'SCONOSCIUTO' in scheda_9['HAV']['non_trovate'])
+    verifica('errore segnalato per ID non trovato',
+             scheda_9['HAV']['Errore'] is not None and 'SCONOSCIUTO' in scheda_9['HAV']['Errore'],
+             str(scheda_9['HAV']['Errore']))
+
+
+def test_nessun_id_hav_wbv(cartella):
+    """Nessun ID nelle colonne HAV/WBV di scheda_gruppi_dpi.xlsx: l'analisi si interrompe."""
+    print('\nTEST 8 — nessun ID in HAV o WBV')
+    scheda = [[10, 'Ufficio', '', '', 'Impiegato', 'M1', 480, '', '']]
+
+    lavoro = prepara_cartella(cartella, None, None, [], scheda)
+    a = vrv.main(lavoro, esporta_pdf_finale=False)
+
+    verifica('analisi interrotta (nessun risultato)', a is None)
+
+
 # ===========================================================================
 # Esecuzione
 # ===========================================================================
@@ -340,7 +391,8 @@ def test_gruppo_senza_vibrazioni(cartella):
 def main():
     prove = [test_calcoli_di_riferimento, test_colonne_invertite,
              test_fallback_costruttori_e_misure_mancanti, test_scheda_con_molte_misure,
-             test_gruppo_senza_vibrazioni]
+             test_gruppo_senza_vibrazioni, test_file_misure_assenti,
+             test_id_non_risolvibile_senza_file_misure, test_nessun_id_hav_wbv]
 
     for prova in prove:
         cartella = tempfile.mkdtemp(prefix='VRV_test_')

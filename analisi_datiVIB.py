@@ -169,6 +169,12 @@ class files:
             Tm1..3, X1..3, Y1..3, Z1..3 (+ VDVx/y/z 1..3 per WBV)
         """
         mappa = config.IN_HAV if tipo == 'HAV' else config.IN_WBV
+
+        if not os.path.exists(percorso):
+            log().warning(f"{os.path.basename(percorso)} non trovato: le misure {tipo} "
+                          f"verranno cercate solo in datiCostr.xlsx")
+            return pd.DataFrame()
+
         df_grezzo = files._leggi_grezzo(percorso)
         inizio = files._prima_riga_dati(df_grezzo, colonna_id=mappa['ID'])
 

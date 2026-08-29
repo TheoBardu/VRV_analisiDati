@@ -172,6 +172,13 @@ codice cerca, nell'ordine:
 Le righe con lo stesso ID dentro lo stesso gruppo omogeneo vengono aggregate
 sommando i tempi (`Aw^2*T1 + Aw^2*T2 = Aw^2*(T1+T2)`).
 
+`misureHAV.xlsx` e `misureWBV.xlsx` sono **opzionali**: se uno dei due manca,
+la ricerca degli ID di quel tipo parte direttamente dal punto 3
+(`datiCostr.xlsx`). Se invece nessuna riga di `scheda_gruppi_dpi.xlsx` dichiara
+un ID né in colonna `HAV` né in colonna `WBV`, non c'e' nulla da calcolare:
+l'analisi si interrompe subito con il warning `Nessun ID in HAV o WBV` e non
+produce output.
+
 ---
 
 ## Note e differenze rispetto ai fogli di calcolo di riferimento

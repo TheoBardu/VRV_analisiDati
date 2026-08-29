@@ -145,6 +145,12 @@ def main(main_directory, esporta_pdf_finale=True):
     df_costr = files.leggi_dati_costruttori(vie['datiCostr'])
     df_scheda = files.leggi_scheda_gruppi(vie['scheda_gruppi'])
 
+    if (df_scheda[config.COL_HAV] == '').all() and (df_scheda[config.COL_WBV] == '').all():
+        log().warning('Nessun ID in HAV o WBV')
+        config.titolo(f"Analisi interrotta: nessuna misura di vibrazione dichiarata in "
+                      f"{par.NOME_SCHEDA_GRUPPI}")
+        return None
+
     # ------------------------------------------------------------------
     a = analisi(df_hav_grezzo, df_wbv_grezzo, df_costr, df_scheda, par)
     a.calcola_misure_HAV()

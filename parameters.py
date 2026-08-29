@@ -10,7 +10,7 @@ E' l'unico file che va modificato per lanciare un'analisi su una nuova azienda.
 # La main directory e' la cartella di lavoro principale (la cartella
 # "Vibrazioni" dell'azienda). Il file scheda_gruppi_dpi.xlsx si trova UNA
 # CARTELLA SOPRA la main_directory.
-main_directory      = '/Users/theo/Desktop/P.IVA/Aziende/Ermes/Lavori/PROVA/Vibrazioni'
+main_directory      = '/Users/theo/Desktop/Materiale Claudio/Vibrazioni'
 misure_directory    = '/misure'      # dentro main_directory
 risultati_directory = '/output'      # dentro main_directory
 allegati_directory  = '/output/allegati'   # dentro main_directory, PDF di allegato
