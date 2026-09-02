@@ -27,7 +27,7 @@ DIR_MODELLI        = '/Users/theo/Desktop/P.IVA/Aziende/Ermes/Modelli/docx'
 TEMPLATE_ORIGINALE = DIR_MODELLI + '/Modello_VIB.docx'
 DIR_STRUTTURE      = DIR_MODELLI + '/strutture'
 TEMPLATE_CORRETTO  = DIR_STRUTTURE + '/Modello_VIB.docx'
-DIR_FRONTESPIZI    = DIR_MODELLI + '/frontespizi'
+DIR_FRONTESPIZI    = DIR_MODELLI + '/frontespizi/VIB'
 FRONTESPIZIO_BASE  = 'frontespizio_Relyon_VIB.docx'
 
 # Elementi del corpo che compongono la copertina: la sola tabella. Il paragrafo

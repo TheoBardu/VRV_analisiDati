@@ -13,6 +13,7 @@
 # Il file e' diviso in sezioni: prima quello che l'utente deve compilare a mano,
 # poi le parti che il codice recupera da solo.
 
+import io
 import re
 import sys
 from os import listdir, path
@@ -494,7 +495,9 @@ def costruisci_frontespizio(documento, file_frontespizio, contesto):
 
     Il render va fatto in due passate: docxtpl inserisce il sottodocumento cosi' com'e',
     senza rielaborarne i tag Jinja, quindi le variabili del frontespizio vanno risolte
-    prima. Il file intermedio viene scritto accanto all'output finale.
+    prima. Il passaggio intermedio resta in memoria: DocxTemplate.save() accetta un
+    file-like, e new_subdoc() passa il suo argomento a docx.Document(), che pure lo
+    accetta, quindi non serve scrivere nessun file di appoggio su disco.
     '''
     if not path.isfile(file_frontespizio):
         from glob import glob
@@ -502,14 +505,15 @@ def costruisci_frontespizio(documento, file_frontespizio, contesto):
         raise FileNotFoundError(f'Frontespizio non trovato: {file_frontespizio}\n'
                                 f'Frontespizi disponibili in {DIR_FRONTESPIZI}: {disponibili}')
 
-    frontespizio_reso = path.join(path.dirname(OUTPUT_DOCUMENT), '_frontespizio_reso.docx')
-
     template_frontespizio = DocxTemplate(file_frontespizio)
     contesto_frontespizio = dict(contesto)
     # L'immagine e' legata al documento che la ospita: ne serve una per ogni template.
     contesto_frontespizio['img_logo_azienda'] = logo_inline(template_frontespizio)
     template_frontespizio.render(contesto_frontespizio)
+
+    frontespizio_reso = io.BytesIO()
     template_frontespizio.save(frontespizio_reso)
+    frontespizio_reso.seek(0)
 
     return documento.new_subdoc(frontespizio_reso)
 
