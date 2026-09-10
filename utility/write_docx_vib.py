@@ -10,15 +10,23 @@
 #   - output/misureVIB.xlsx   -> presenza di misure HAV/WBV (metodo adottato)
 #   - output/VR_VIB.xlsx      -> A(8), UA(8), A(8)MAX e classe di rischio per gruppo
 #
+# Il frontespizio scelto entra come sottodocumento; intestazione e pie' di pagina della
+# prima pagina sono quelli del frontespizio (vuoti se il frontespizio non li ha), dalla
+# seconda pagina quelli del modello.
+#
 # Il file e' diviso in sezioni: prima quello che l'utente deve compilare a mano,
 # poi le parti che il codice recupera da solo.
 
+import copy
 import io
 import re
 import sys
 from os import listdir, path
 
 from docxtpl import DocxTemplate, InlineImage, RichText
+from docx.enum.section import WD_HEADER_FOOTER
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Mm
 
 # insert e non append: esiste un pacchetto 'config' in site-packages che altrimenti vince
@@ -518,6 +526,81 @@ def costruisci_frontespizio(documento, file_frontespizio, contesto):
     return documento.new_subdoc(frontespizio_reso)
 
 
+# Attributi XML che puntano a una relazione della parte (immagini, collegamenti)
+ATTRIBUTI_RELAZIONE = (qn('r:embed'), qn('r:id'), qn('r:link'))
+
+
+def _parte_riferita(template, sezione, quale, tipo):
+    '''
+    Parte header/footer della sezione del tipo indicato (WD_HEADER_FOOTER), o None se la
+    sezione non ha quel riferimento. Risolta passando dalle relazioni del documento e non
+    da sezione.header/first_page_header: dopo il render docxtpl sostituisce le parti nelle
+    relazioni, ma python-docx continua a restituire quelle originali non renderizzate.
+    '''
+    sectPr = sezione._sectPr
+    riferimento = (sectPr.get_headerReference(tipo) if quale == 'header'
+                   else sectPr.get_footerReference(tipo))
+    if riferimento is None:
+        return None
+    return template.docx.part.rels[riferimento.rId].target_part
+
+
+def _parte_visibile(template, sezione, quale):
+    '''Header/footer che si vede sulla prima pagina della sezione, o None.'''
+    tipo = (WD_HEADER_FOOTER.FIRST_PAGE if sezione.different_first_page_header_footer
+            else WD_HEADER_FOOTER.PRIMARY)
+    return _parte_riferita(template, sezione, quale, tipo)
+
+
+def _copia_parte(sorgente, destinazione):
+    '''Sostituisce il contenuto della parte destinazione con quello di sorgente (None = vuoto).'''
+    elemento = destinazione.element
+    for figlio in list(elemento):
+        elemento.remove(figlio)
+    if sorgente is None:
+        elemento.append(OxmlElement('w:p'))
+        return
+    for figlio in sorgente.element:
+        nuovo = copy.deepcopy(figlio)
+        # immagini e link dell'intestazione: la relazione va ricreata nella parte di arrivo
+        for nodo in nuovo.iter():
+            for attributo in ATTRIBUTI_RELAZIONE:
+                rid = nodo.get(attributo)
+                if not rid:
+                    continue
+                rel = sorgente.rels[rid]
+                if rel.is_external:
+                    nuovo_rid = destinazione.relate_to(rel.target_ref, rel.reltype, is_external=True)
+                else:
+                    nuovo_rid = destinazione.relate_to(rel.target_part, rel.reltype)
+                nodo.set(attributo, nuovo_rid)
+        elemento.append(nuovo)
+
+
+def applica_intestazioni_frontespizio(documento, file_frontespizio, contesto):
+    '''
+    Porta nella prima sezione del documento (gia' renderizzato) intestazione e
+    pie' di pagina della pagina del frontespizio: docxtpl inserisce il
+    sottodocumento senza sezione, quindi la prima pagina userebbe quelli del
+    modello. Se il frontespizio non li ha, restano vuoti.
+    '''
+    template_frontespizio = DocxTemplate(file_frontespizio)
+    contesto_frontespizio = dict(contesto)
+    contesto_frontespizio.pop('frontespizio', None)
+    contesto_frontespizio['img_logo_azienda'] = logo_inline(template_frontespizio)
+    template_frontespizio.render(contesto_frontespizio)
+
+    # Non get_docx(): dopo il render ricarica il template da disco e butta via il risultato.
+    sorgente = template_frontespizio.docx.sections[0]
+    prima = documento.docx.sections[0]
+    prima.different_first_page_header_footer = True
+    for quale, intestazione in (('header', prima.first_page_header),
+                                ('footer', prima.first_page_footer)):
+        intestazione.is_linked_to_previous = False   # crea parte e riferimento se mancano
+        destinazione = _parte_riferita(documento, prima, quale, WD_HEADER_FOOTER.FIRST_PAGE)
+        _copia_parte(_parte_visibile(template_frontespizio, sorgente, quale), destinazione)
+
+
 # ==========================================================================
 # SEZIONE 3 - COSTRUZIONE DEI CONTEXT AUTOMATICI
 # ==========================================================================
@@ -577,6 +660,9 @@ def main():
     # SEZIONE 4 - SCRITTURA DEL DOCUMENTO
     # ======================================================================
     doc.render(context_completo)
+    # Dopo il render: le parti copiate non devono essere rielaborate da docxtpl.
+    applica_intestazioni_frontespizio(
+        doc, path.join(DIR_FRONTESPIZI, FRONTESPIZIO), context_completo)
     doc.save(OUTPUT_DOCUMENT)
 
     print(f'\nDocx scritto: {OUTPUT_DOCUMENT}')
